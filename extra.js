@@ -90,7 +90,7 @@ window.openCrop=e=>{const m=$('#modal');let c={l:0,t:0,r:0,b:0,...e.cr};
 
 /* glass gradient colors */
 const root=document.documentElement,POS=['15% 20%','85% 75%','80% 10%','15% 85%'];
-let G=get('fgo-grad',['#ff3b4e','#7a0014']);
+let G=get('fgo-grad',['#8fd0ff','#0a3a8a']);
 const wrap=document.createElement('div');wrap.className='blurRow';$('#setSlot').before(wrap);
 const paint=()=>{root.style.setProperty('--gg',G.length?G.map((c,i)=>`radial-gradient(circle at ${POS[i]},${c}55,transparent 45%)`).join(','):'none');set('fgo-grad',G)};
 const ui=()=>{wrap.innerHTML=`Gradient<div class="grow">${G.map((c,i)=>`<span><input type="color" value="${c}" data-i="${i}"><button type="button" data-del="${i}" aria-label="Remove color">×</button></span>`).join('')}${G.length<4?'<button type="button" data-add aria-label="Add color">＋</button>':''}</div>`;paint()};
@@ -98,13 +98,13 @@ wrap.oninput=ev=>{G[+ev.target.dataset.i]=ev.target.value;paint()};
 wrap.onclick=ev=>{const t=ev.target;if(t.dataset.del)G.splice(+t.dataset.del,1);else if('add'in t.dataset)G.push('#8b5cf6');else return;ui()};ui();
 
 /* text colors (Page Setup) */
-const K={menu:'Menu text',title:'Titles',body:'Body text'},DC={menu:'#e6b9be',title:'#ff7a85',body:'#f2e9ea'};
+const K={menu:'Menu text',title:'Titles',body:'Body text'},DC={menu:'#bcd6f2',title:'#b5deff',body:'#eaf3ff'};
 const applyTc=()=>{const t=S.site?.tc||{};for(const k in K){root.toggleAttribute('data-tc-'+k,!!t[k]);if(t[k])root.style.setProperty('--tc-'+k,t[k])}};
 document.addEventListener('input',ev=>{if(ev.target.dataset.set?.startsWith('tc.'))applyTc()});
 const after=window.afterRender;
 window.afterRender=()=>{after();S.site.tc??={};applyTc();
   const save=$('main [data-act=save]')?.parentElement;if(route().page!=='setup'||!save)return;
-  save.insertAdjacentHTML('beforebegin',`<section class="space-y-3"><h2 class="sh">Text colors</h2>${Object.entries(K).map(([k,l])=>`<label class="fxrow">${l}<input type="color" data-set="tc.${k}" value="${S.site.tc[k]||DC[k]}"></label>`).join('')}<label class="fxrow">All page text<input type="color" id="allc" value="#ff3b4e"></label><div class="flex gap-2"><button type="button" class="btn g" id="allb">Apply to all pages</button><button type="button" class="btn g" id="tcr">Reset</button></div></section>`);
+  save.insertAdjacentHTML('beforebegin',`<section class="space-y-3"><h2 class="sh">Text colors</h2>${Object.entries(K).map(([k,l])=>`<label class="fxrow">${l}<input type="color" data-set="tc.${k}" value="${S.site.tc[k]||DC[k]}"></label>`).join('')}<label class="fxrow">All page text<input type="color" id="allc" value="#8fd0ff"></label><div class="flex gap-2"><button type="button" class="btn g" id="allb">Apply to all pages</button><button type="button" class="btn g" id="tcr">Reset</button></div></section>`);
   $('#tcr').onclick=()=>{S.site.tc={};render(false);toast('Reset. Tap Save all')};
   $('#allb').onclick=()=>{if(!confirm('Recolor all page text?'))return;const c=$('#allc').value,s=S.site;
     [s.home,...s.projects.flatMap(p=>[p.intro,...p.characters,...p.crew])].forEach(o=>o?.elements.forEach(e=>{if(e.type==='text'){e.color=c;e.grad=false}}));toast('Applied. Tap Save all')}};
