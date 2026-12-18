@@ -1,4 +1,4 @@
-# Galeri di Vercel + Blob
+# Fate/Drifting Tides: Vercel + Blob
 
 Struktur: `index.html`, `package.json`, `api/` (data, login, upload, _auth).
 
