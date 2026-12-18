@@ -59,17 +59,39 @@ function recolorLegacy(s){
 const BLUE={"#ff3b4e":"#8fd0ff","#ff9aa3":"#e3f3ff","#ff7a85":"#b5deff","#b00018":"#0b3a8a","#e0182d":"#1f6fe0","#f5dfe1":"#e6f1ff","#f2e9ea":"#eaf3ff","#e6b9be":"#bcd6f2","#d3aeb3":"#c3d8f0","#c4969c":"#9fbddd","#d9a8ae":"#a9c8ea","#a98389":"#8fb0d4","#ff8a94":"#9fd6ff","#ff6b78":"#8fd0ff","#170c0f":"#0a1626","#2a1015":"#12263f","#3d151c":"#1a3658","#5a1d26":"#27507f","#4a1a22":"#1f4470","#2e1217":"#1b3556","#3a0d14":"#0f2a4d","#2e0a12":"#0d3a78","#14080a":"#0a1422","#5a3a40":"#3a5a80","#7a0014":"#0a3a8a","#7a0f1e":"#1d4f95","#7a1f2b":"#2f6aa8","#0a0a0c":"#030a18","#2b0610":"#0a2c5a","#5a0a18":"#1d5fb4","#050506":"#1a5aa8","#14060a":"#0a2c5a","#2a0911":"#01040a"};
 function blueify(s){if(s.theme==='blue')return;const n=JSON.parse(JSON.stringify(s).replace(/#[0-9a-fA-F]{6}\b/g,h=>BLUE[h.toLowerCase()]||h));Object.keys(s).forEach(k=>delete s[k]);Object.assign(s,n);s.theme='blue'}
 function norm(s){renameTitles(s);recolorLegacy(s);blueify(s);(s.home.elements||[]).forEach(fixEl);s.projects.forEach(p=>{p.gallery??=[];p.intro??={elements:introTpl(p.title)};(p.intro.elements??=[]).forEach(fixEl);['characters','crew'].forEach(k=>(p[k]??=[]).forEach(i=>{if(!i.elements){i.elements=tpl(p.title,i.n||'Name',i.cn||'-');delete i.n;delete i.cn}legacyRoles(i);i.elements=i.elements.filter(e=>!(e.role==='foot'&&e.text===FOOT_OLD));i.elements.forEach(fixEl)}))});s.footer={...FOOT0,...(s.footer||{})};normMenu(s);return s}
-const SUBD={characters:'Servants',crew:'Masters'};
-function normMenu(s){
+const SECL={intro:'Introduction',gallery:'Gallery',characters:'Servants',crew:'Masters'},SUBD={characters:'Servants',crew:'Masters'},NAVT=['home','section','link','folder','setup'];
+/* Menu data: s.nav = [{id,type,t,hide?,pid?,sec?,url?,c:[sub-items]}]
+   type = home | section (a project page) | link | folder (no page, groups sub-items) | setup (Page Setup, admin only, always present) */
+const safeUrl=u=>{u=String(u||'').trim();if(!u)return'';if(/^(https?:\/\/|mailto:|tel:|#|\/(?!\/))/i.test(u))return u;return/^[a-z][a-z0-9+.-]*:/i.test(u)?'':'https://'+u};
+function legacyNav(s){
   const old=Array.isArray(s.menu)?s.menu:[],find=k=>old.find(m=>m&&m.k===k),
   ttl=(k,d)=>{const m=find(k);return m&&m.t&&!(k==='home'&&m.t==='Homepage')?m.t:d},
   base={home:ttl('home','Home'),story:ttl('story','Story'),setup:ttl('setup','Page Setup')},
   order=find('story')?[...new Set([...old.map(m=>m&&m.k).filter(k=>base[k]),'home','story','setup'])]:['home','story','setup'];
-  s.menu=order.map(k=>({k,t:base[k]}));
   const src=Array.isArray(s.sub)?s.sub:(Array.isArray(s.secs)?s.secs:[]),sub=[];
   src.forEach(x=>{if(x&&SUBD[x.k]&&!sub.some(y=>y.k===x.k))sub.push({k:x.k,t:x.t&&!['Characters','Crew'].includes(x.t)?x.t:SUBD[x.k]})});
   Object.keys(SUBD).forEach(k=>{if(!sub.some(x=>x.k===k))sub.push({k,t:SUBD[k]})});
-  s.sub=sub;delete s.secs;
+  const p0=(s.projects||[])[0];
+  return order.map(k=>k==='story'?{id:uid(),type:'folder',t:base.story,c:p0?sub.map(x=>({id:uid(),type:'section',pid:p0.id,sec:x.k,t:x.t})):[]}:{id:uid(),type:k,t:base[k],c:[]});
+}
+function normMenu(s){
+  if(!Array.isArray(s.nav))s.nav=legacyNav(s);
+  delete s.menu;delete s.sub;delete s.secs;
+  const ids=new Set(),pids=new Set(s.projects.map(p=>p.id));
+  const fix=(n,top)=>{
+    if(!n||typeof n!=='object'||!NAVT.includes(n.type))return null;
+    if(!top&&(n.type==='folder'||n.type==='setup'))return null;
+    if(n.type==='section'&&(!pids.has(n.pid)||!SECL[n.sec])){if(top&&(n.c||[]).length)n={...n,type:'folder'};else return null}
+    const o={id:n.id&&!ids.has(n.id)?String(n.id):uid(),type:n.type,t:String(n.t??'')};ids.add(o.id);
+    if(n.hide&&o.type!=='setup')o.hide=true;
+    if(o.type==='section'){o.pid=n.pid;o.sec=n.sec}
+    if(o.type==='link')o.url=String(n.url||'');
+    if(top)o.c=(Array.isArray(n.c)?n.c:[]).map(x=>fix(x,false)).filter(Boolean);
+    return o};
+  const nav=s.nav.map(n=>fix(n,true)).filter(Boolean),si=nav.findIndex(n=>n.type==='setup'),
+  out=nav.filter((n,i)=>n.type!=='setup'||i===si);
+  if(si<0)out.push({id:uid(),type:'setup',t:'Page Setup',c:[]});
+  s.nav=out;
 }
 async function load(){
   try{const j=await(await fetch('/api/data')).json();S.persist=j.persist;if(j.data)return norm(j.data);
@@ -79,8 +101,8 @@ async function load(){
 const toast=m=>{const t=$('#toast');t.textContent=m;t.className='on';clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',2600)};
 async function save(){
   try{const r=await fetch('/api/data',{method:'PUT',headers:{'Content-Type':'application/json',Authorization:'Bearer '+S.token},body:JSON.stringify(S.site)});
-    if(r.ok)return toast('Saved ✓');if(r.status===401)return toast('Session expired. Log in again')}catch{}
-  localStorage.setItem('fgo-local',JSON.stringify(S.site));toast('Saved on this device only. Enable Vercel Blob to keep it');
+    if(r.ok){markDirty(false);return toast('Saved ✓')}if(r.status===401)return toast('Session expired. Log in again')}catch{}
+  localStorage.setItem('fgo-local',JSON.stringify(S.site));markDirty(false);toast('Saved on this device only. Enable Vercel Blob to keep it');
 }
 const pick=m=>new Promise(r=>{const i=document.createElement('input');i.type='file';i.accept='image/*';i.multiple=!!m;i.onchange=()=>r([...i.files]);i.click()});
 async function shrink(f,max){const b=await createImageBitmap(f),k=Math.min(1,max/Math.max(b.width,b.height)),c=document.createElement('canvas');c.width=b.width*k|0;c.height=b.height*k|0;c.getContext('2d').drawImage(b,0,0,c.width,c.height);return new Promise(r=>c.toBlob(r,'image/webp',.9))}
@@ -216,15 +238,47 @@ function stage(els,home){
     else out+=`<div class="ml" style="width:${Math.min(100,Math.max(50,e.w*1.5))}%">${elHTML({...e,x:0,y:0,w:100,rotate:0},0)}</div>`});
   flush();return`<div class="mcard">${out}</div>`;
 }
-const subSecs=p=>S.site.sub.filter(x=>admin()||!(x.k==='crew'&&!(p.crew||[]).length));
-const secOf=(p,r)=>{const L=subSecs(p);return L.some(x=>x.k===r.sec)?r.sec:(L[0]||{k:'characters'}).k};
+const projOf=id=>S.site.projects.find(x=>x.id===id);
+const crewHidden=(n,p)=>!admin()&&n.sec==='crew'&&!(p.crew||[]).length;
+/* pages of a project that exist in the menu (hidden ones stay reachable, flagged h) */
+const subSecs=p=>{const L=[];
+  S.site.nav.forEach(m=>[m,...(m.c||[])].forEach((n,i)=>{
+    if(n.type!=='section'||n.pid!==p.id||crewHidden(n,p))return;
+    const h=!!(n.hide||(i&&m.hide)),ex=L.find(x=>x.k===n.sec);
+    if(ex){if(ex.h&&!h)ex.h=false;return}
+    L.push({k:n.sec,t:n.t||SECL[n.sec],h})}));
+  return L.length?L:[{k:'intro',t:SECL.intro,h:false}]};
+const secOf=(p,r)=>{const L=subSecs(p);return L.some(x=>x.k===r.sec)?r.sec:(L.find(x=>!x.h)||L[0]).k};
+const defLabel=n=>n.type==='section'?SECL[n.sec]:({home:'Home',setup:'Page Setup',folder:'Folder',link:'Link'}[n.type]||'Item');
+const navLink=n=>{
+  if(n.type==='home')return{h:'#/home'};
+  if(n.type==='setup')return{h:'#/setup'};
+  if(n.type==='section'){const p=projOf(n.pid);return{h:p?`#/p/${p.id}/${n.sec}`:''}}
+  if(n.type==='link'){const u=safeUrl(n.url);return{h:u,ext:/^https?:/i.test(u)}}
+  return{h:''}};
+const navVis=n=>{
+  if(n.type==='setup')return admin();
+  if(n.hide)return false;
+  if(n.type==='section'){const p=projOf(n.pid);return !!p&&!crewHidden(n,p)}
+  return true};
+const navOn=(n,r)=>{
+  if(n.type==='home')return r.page==='home';
+  if(n.type==='setup')return r.page==='setup';
+  if(n.type==='section'){const p=projOf(n.pid);return r.page==='p'&&r.pid===n.pid&&!!p&&secOf(p,r)===n.sec}
+  if(n.type==='link'){const u=safeUrl(n.url);return u.startsWith('#')&&u===location.hash}
+  return false};
 function side(r){
-  const p=S.site.projects[0],subs=p?subSecs(p):[],cs=p?secOf(p,r):'',a=(h,t,l,on,i,x='')=>`<a href="${h}" class="nv l${l} ${on?'on':''} ${x}" style="--i:${i}">${t}</a>`,G=[];let n=0;
-  S.site.menu.forEach(m=>{
-    if(m.k==='home')G.push(a('#/home',esc(m.t),0,r.page==='home',n++));
-    else if(m.k==='story'){if(!p)return;const act=r.page==='p',top=a(`#/p/${p.id}/${subs[0]?subs[0].k:'characters'}`,esc(m.t),0,false,n++,act?'par':'');
-      G.push(top+subs.map(s=>a(`#/p/${p.id}/${s.k}`,esc(s.t),1,act&&cs===s.k,n++)).join(''))}
-    else if(m.k==='setup'){if(admin())G.push(a('#/setup',esc(m.t),0,r.page==='setup',n++))}});
+  const G=[];let n=0;
+  const a=(l,t,on,x,lk)=>{const i=n++,cls=`nv l${l} ${on?'on':''} ${x||''}`;
+    return lk.h?`<a href="${esc(lk.h)}" class="${cls}" style="--i:${i}"${lk.ext?' target="_blank" rel="noopener noreferrer"':''}>${t}</a>`:`<span class="${cls}" style="--i:${i};cursor:default">${t}</span>`};
+  const lab=m=>esc(m.t||defLabel(m));
+  S.site.nav.forEach(m=>{
+    if(!navVis(m))return;
+    const kids=(m.c||[]).filter(navVis);
+    if(m.type==='folder'&&!kids.length&&!admin())return;
+    let lk=navLink(m);if(!lk.h&&kids.length)lk=kids.map(navLink).find(x=>x.h)||lk;
+    const kon=kids.some(k=>navOn(k,r)),top=a(0,lab(m),navOn(m,r)&&!kon,kon?'par':'',lk);
+    G.push(top+kids.map(k=>a(1,lab(k),navOn(k,r),'',navLink(k))).join(''))});
   const lt=S.site.logoText??(S.site.logo?'':S.site.name),lw=S.site.logoW??40;
   const logo=`<div class="logoHd flex-none relative"><div class="flex items-center justify-center flex-wrap gap-2 ${lw<100?'px-4':''}" style="padding-top:14px;padding-bottom:8px">${S.site.logo?`<img src="${esc(S.site.logo)}" class="logoImg block" style="width:${lw}%;height:auto;object-fit:contain" alt="">`:''}<b class="logoTxt gt min-w-0" style="font-family:Poppins,sans-serif;font-size:${S.site.logoTs||16}px;font-weight:600;line-height:1.2;white-space:pre-line;text-align:center">${esc(lt)}</b></div><button class="sbc" data-act="sb" title="Hide sidebar" style="position:absolute;top:10px;right:10px;margin:0">‹</button></div>`;
   if(window.top===window.self)G.push(`<a href="#" data-act="mpv" class="nv l0 mpv" style="--i:${n}"><svg viewBox="0 0 24 24" width="1.1em" height="1.1em" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/></svg>Mobile Preview</a>`);
@@ -239,28 +293,118 @@ function projectV(r){
   const dias=items.map(i=>`<a href="#/p/${p.id}/${sec}/${i.id}" class="dia ${i===cur?'on':''} ${admin()?'adm':''}" draggable="false" ${admin()?'title="Drag to reorder"':''}><div class="o"></div><img class="i" draggable="false" src="${esc(i.icon||PH)}"></div></a>`.replace('</div></a>','</a>')).join('');
   const off=document.body.classList.contains('railOff');return`<div class="pv"><button type="button" id="railSw" data-act="rail" role="switch" aria-checked="${!off}" aria-label="Show or hide icons"></button><div class="diacol flex flex-col gap-3 md:gap-4 items-center">${dias}${admin()?`<button class="btn" data-act="addItem" data-pid="${p.id}" data-sec="${sec}" title="Add">＋</button>`:''}</div><div class="flex-1 min-w-0">${cur?stage(cur.elements):`<p class="p-10 text-center">Nothing here yet.${admin()?' Tap ＋ to add.':''}</p>`}</div></div>`;
 }
-function setupV(){const s=S.site,f=s.footer,lt=s.logoText??(s.logo?'':s.name);
-const mrows=(l,arr)=>arr.map(m=>`<div class="mrw flex items-center gap-2 bg-white/80 border border-sky-100 rounded-xl px-2 py-1.5" data-l="${l}"><span class="hdl cursor-grab select-none px-2 text-lg text-sky-400" style="touch-action:none" title="Drag to reorder">⠿</span><input data-mn="${l}.${arr.indexOf(m)}" value="${esc(m.t)}" class="flex-1 min-w-0"><span class="text-[11px] text-slate-400 w-14 text-right">${l==='sub'?'Sub':'Main'}</span></div>`).join('');
+/* ---------- Page Setup: tabs + menu editor ---------- */
+const TABS=[['menu','Menu'],['site','Identity'],['look','Appearance'],['proj','Projects']];
+const markDirty=(v=true)=>{S.dirty=v;const m=$('#dirtyMsg');if(m)m.textContent=v?'● Unsaved changes':''};
+addEventListener('beforeunload',ev=>{if(S.dirty){ev.preventDefault();ev.returnValue=''}});
+function setTab(k){S.stab=k;document.querySelectorAll('[data-pane]').forEach(p=>p.hidden=p.dataset.pane!==k);
+  document.querySelectorAll('.stab').forEach(b=>{const on=b.dataset.t===k;b.classList.toggle('on',on);b.setAttribute('aria-selected',on)});scrollTo({top:0})}
+const navFind=id=>{const nav=S.site.nav;
+  for(let i=0;i<nav.length;i++){if(nav[i].id===id)return{n:nav[i],list:nav,i,par:null};
+    const c=nav[i].c||[];for(let j=0;j<c.length;j++)if(c[j].id===id)return{n:c[j],list:c,i:j,par:nav[i]}}
+  return null};
+const insTop=n=>{const nav=S.site.nav,si=nav.findIndex(x=>x.type==='setup');si>=0&&si===nav.length-1?nav.splice(si,0,n):nav.push(n)};
+const navTarget=n=>{
+  if(n.type==='home')return'Home page';
+  if(n.type==='setup')return'Page Setup (admin only)';
+  if(n.type==='folder')return'Folder for sub-items';
+  if(n.type==='link')return n.url?n.url:'Link: no address yet';
+  const p=projOf(n.pid);return p?`${p.title} › ${SECL[n.sec]}`:'Project missing'};
+function navPanel(n,top,par){
+  const id=n.id,done=`<div><button type="button" class="btn g" data-act="nav" data-op="edit" data-id="${id}">Done</button></div>`;
+  if(n.type==='setup')return`<div class="nvd"><p class="nvh">This opens Page Setup. Only the admin sees it, so it can't be hidden or deleted. You can rename it or move it.</p>${done}</div>`;
+  const P=S.site.projects,
+  opt=(v,t,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`,
+  fld=(l,h)=>`<label class="block"><span class="nvh">${l}</span>${h}</label>`;
+  let x=fld('When tapped, this item opens',`<select data-nf="${id}.type" class="w-full">${opt('home','The Home page',n.type)}${P.length?opt('section','A project page',n.type):''}${opt('link','A web address (link)',n.type)}${top?opt('folder','Nothing: a folder for sub-items',n.type):''}</select>`);
+  if(n.type==='section')x+=fld('Project',`<select data-nf="${id}.pid" class="w-full">${P.map(p=>opt(p.id,p.title,n.pid)).join('')}</select>`)+fld('Page',`<select data-nf="${id}.sec" class="w-full">${Object.entries(SECL).map(([k,t])=>opt(k,t,n.sec)).join('')}</select>`);
+  if(n.type==='link')x+=fld('Web address',`<input data-nu="${id}" value="${esc(n.url||'')}" placeholder="https://…  or  #/home" class="w-full" inputmode="url" autocapitalize="off" spellcheck="false"><span class="nvh">Web links open in a new tab.</span>`);
+  if(n.type==='folder')x+=`<p class="nvh">A folder has no page of its own. Tapping it opens its first sub-item. Add sub-items with “＋ Sub-menu item”.</p>`;
+  if(n.type!=='folder'&&!(top&&(n.c||[]).length)){
+    const tops=S.site.nav.filter(m=>m!==n&&m.type!=='setup'),cur=par?par.id:'';
+    x+=fld('Position',`<select data-nf="${id}.parent" class="w-full">${opt('','Main menu (top level)',cur)}${tops.map(m=>opt(m.id,'Sub-menu of: '+(m.t||defLabel(m)),cur)).join('')}</select>`)}
+  return`<div class="nvd">${x}${done}</div>`}
+function navEdHTML(){
+  const nav=S.site.nav,ib=(op,id,ic,tt,off)=>`<button type="button" class="nib" data-act="nav" data-op="${op}" data-id="${id}" title="${tt}" aria-label="${tt}" ${off?'disabled':''}>${ic}</button>`;
+  const row=(n,top,i,len,par)=>{const sys=n.type==='setup',op=S.nopen===n.id;
+    return`<div class="nvg" data-nid="${n.id}"><div class="nvr ${n.hide?'off':''} ${op?'open':''}"><span class="nhd" title="Drag to reorder" aria-hidden="true">⠿</span><input class="nvt" data-nt="${n.id}" value="${esc(n.t||'')}" placeholder="${esc(defLabel(n))}" aria-label="Menu name"><button type="button" class="nvk" data-act="nav" data-op="edit" data-id="${n.id}" aria-expanded="${op}" title="Change what this opens"><span class="nvkt">${esc(navTarget(n))}</span><i>${op?'▴':'▾'}</i></button><span class="nvb">${ib('up',n.id,'↑','Move up',i===0)}${ib('dn',n.id,'↓','Move down',i===len-1)}${sys?'':ib('hide',n.id,n.hide?'🚫':'👁',n.hide?'Hidden. Tap to show':'Shown. Tap to hide')}${sys?'':ib('del',n.id,'🗑','Delete')}</span></div>${op?navPanel(n,top,par):''}${top?`<div class="nvc">${(n.c||[]).map((k,j,a)=>row(k,false,j,a.length,n)).join('')}</div>${sys?'':`<button type="button" class="nvs" data-act="nav" data-op="addsub" data-id="${n.id}">＋ Sub-menu item</button>`}`:''}</div>`};
+  return nav.map((n,i)=>row(n,true,i,nav.length,null)).join('')||'<p class="nvh">No menu items yet.</p>'}
+function navRedraw(o={}){
+  const el=$('#navEd');if(el)el.innerHTML=navEdHTML();
+  $('#aside').innerHTML=side(route());renderMini();
+  if(!o.quiet)markDirty();
+  if(o.focus){const i=$(`[data-nt="${o.focus}"]`);if(i){i.focus();i.select();i.scrollIntoView({block:'center',behavior:'smooth'})}}}
+function navOp(d){
+  const P=S.site.projects;
+  if(d.op==='add'){const k=d.kind,n=k==='folder'?{id:uid(),type:'folder',t:'New folder',c:[]}:k==='link'?{id:uid(),type:'link',t:'New link',url:'',c:[]}:P.length?{id:uid(),type:'section',t:SECL.intro,pid:P[0].id,sec:'intro',c:[]}:{id:uid(),type:'home',t:'Home',c:[]};
+    insTop(n);S.nopen=n.id;return navRedraw({focus:n.id})}
+  if(d.op==='reset'){if(!confirm('Reset the menu to the default layout? Your custom menu items will be removed.'))return;
+    S.site.nav=legacyNav({projects:P});normMenu(S.site);S.nopen=null;return navRedraw()}
+  const f=navFind(d.id);if(!f)return;const{n,list,i}=f,nm=n.t||defLabel(n);
+  if(d.op==='edit'){S.nopen=S.nopen===n.id?null:n.id;return navRedraw({quiet:true})}
+  if(d.op==='up'||d.op==='dn'){const j=i+(d.op==='up'?-1:1);if(j<0||j>=list.length)return;reorder(list,i,j);return navRedraw()}
+  if(d.op==='hide'){if(n.type==='setup')return;if(n.hide)delete n.hide;else n.hide=true;return navRedraw()}
+  if(d.op==='del'){if(n.type==='setup')return;const k=(n.c||[]).length;
+    if(!confirm(k?`Delete “${nm}” and its ${k} sub-item${k>1?'s':''}?`:`Delete “${nm}” from the menu?`))return;
+    list.splice(i,1);if(S.nopen===n.id)S.nopen=null;return navRedraw()}
+  if(d.op==='addsub'){if(n.type==='setup')return;
+    const c=P.length?{id:uid(),type:'section',t:SECL.characters,pid:P[0].id,sec:'characters'}:{id:uid(),type:'link',t:'New link',url:''};
+    (n.c??=[]).push(c);S.nopen=c.id;return navRedraw({focus:c.id})}
+}
+function navField(t){
+  const[id,k]=t.dataset.nf.split('.'),f=navFind(id);if(!f)return;const n=f.n,v=t.value,P=S.site.projects;
+  if(k==='type'){
+    if(v==='section'&&!P.length){toast('Add a project first');return navRedraw({quiet:true})}
+    n.type=v;if(v==='section'){if(!projOf(n.pid))n.pid=P[0].id;if(!SECL[n.sec])n.sec='intro'}if(v==='link')n.url??=''}
+  else if(k==='pid')n.pid=v;
+  else if(k==='sec'){if(!n.t||n.t===SECL[n.sec])n.t=SECL[v];n.sec=v}
+  else if(k==='parent'){const np=v&&S.site.nav.find(x=>x.id===v);f.list.splice(f.i,1);if(np)(np.c??=[]).push(n);else insTop(n)}
+  navRedraw()}
+/* vertical drag-to-sort for the menu editor (rows may differ in height) */
+function sortDrag(ev,el,done){
+  const par=el.parentElement,sibs=[...par.children].filter(x=>x.classList.contains('nvg')),i=sibs.indexOf(el);if(i<0)return;
+  const Y=()=>scrollY,y0=ev.clientY+Y(),R=sibs.map(s=>{const r=s.getBoundingClientRect();return{t:r.top+Y(),h:r.height}}),H=R[i].h+8;
+  let go=false,j=i,cy=ev.clientY,timer=0;
+  const upd=()=>{const dy=cy+Y()-y0;
+    if(!go){if(Math.abs(dy)<6)return;go=true;el.classList.add('dragging');
+      timer=setInterval(()=>{if(cy<70)scrollBy(0,-14);else if(cy>innerHeight-70)scrollBy(0,14);upd()},16)}
+    el.style.transform=`translateY(${dy}px)`;
+    const c=R[i].t+R[i].h/2+dy;j=i;
+    for(let k=0;k<sibs.length;k++){if(k===i)continue;const m=R[k].t+R[k].h/2;if(k>i&&c>m)j=k;else if(k<i&&c<m&&j===i)j=k}
+    sibs.forEach((s,k)=>{if(k===i)return;const sh=i<j&&k>i&&k<=j?-H:i>j&&k>=j&&k<i?H:0;s.style.transform=sh?`translateY(${sh}px)`:''})};
+  const mv=m=>{cy=m.clientY;upd()},
+  end=ok=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',cn);clearInterval(timer);
+    sibs.forEach(s=>s.style.transform='');el.classList.remove('dragging');if(go&&ok&&j!==i)done(i,j)},
+  up=()=>end(true),cn=()=>end(false);
+  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',cn)}
+function setupV(){const s=S.site,f=s.footer,lt=s.logoText??(s.logo?'':s.name),tab=TABS.some(t=>t[0]===S.stab)?S.stab:'menu';
 const rg=(k,l,a,z,st,v)=>`<label class="block">${l}<input data-set="footer.${k}" type="range" min="${a}" max="${z}" step="${st}" value="${v}" class="w-full"></label>`;
-return`<div class="p-5 md:p-12 max-w-3xl space-y-9"><h1 class="gt text-4xl font-semibold">Page Setup</h1>
-<section class="space-y-3"><h2 class="sh">Identity</h2>
+const pane=(k,h)=>`<div data-pane="${k}" class="space-y-9" role="tabpanel" ${k===tab?'':'hidden'}>${h}</div>`;
+return`<div class="p-5 md:p-12 max-w-3xl space-y-6"><h1 class="gt text-4xl font-semibold">Page Setup</h1>
+<div id="stabs" role="tablist" aria-label="Page Setup sections">${TABS.map(([k,t])=>`<button type="button" role="tab" class="stab ${k===tab?'on':''}" aria-selected="${k===tab}" data-act="stab" data-t="${k}">${t}</button>`).join('')}</div>
+${pane('menu',`<section class="space-y-3"><h2 class="sh">Sidebar menu</h2>
+<p class="nvh">Changes show in the sidebar right away. Tap <b>Save all</b> to keep them.</p>
+<p class="nvh" style="line-height:1.7">⠿ drag (or ↑ ↓) to reorder &nbsp;·&nbsp; type to rename &nbsp;·&nbsp; dashed box = what it opens &amp; where it sits &nbsp;·&nbsp; 👁 hide &nbsp;·&nbsp; 🗑 delete</p>
+<div id="navEd" class="nved">${navEdHTML()}</div>
+<div class="flex flex-wrap items-center gap-2 pt-1"><span class="nvh">Add main menu item:</span><button type="button" class="btn" data-act="nav" data-op="add" data-kind="page">＋ Page</button><button type="button" class="btn g" data-act="nav" data-op="add" data-kind="folder">＋ Folder</button><button type="button" class="btn g" data-act="nav" data-op="add" data-kind="link">＋ Link</button></div>
+<div class="pt-1"><button type="button" class="btn g" data-act="nav" data-op="reset" style="padding:5px 14px;font-size:12px">Reset menu to default</button></div></section>
+<details class="nvdet"><summary>Menu font &amp; sizes</summary><div class="space-y-3 pt-3"><label class="block">Font<select data-set="menuFont" class="w-full"><option value="">Default</option>${FONTS.map(x=>`<option value="${x}" ${x===s.menuFont?'selected':''} style="font-family:'${x}'">${x}</option>`).join('')}</select></label><label class="block">Main menu size<input data-set="menuTs" type="range" min="12" max="28" step="1" value="${s.menuTs||16}" class="w-full"></label><label class="block">Sub-menu size<input data-set="menuTs2" type="range" min="11" max="26" step="1" value="${s.menuTs2||14}" class="w-full"></label></div></details>`)}
+${pane('site',`<section class="space-y-3"><h2 class="sh">Identity</h2>
 <label class="block">Site name<input data-set="name" value="${esc(s.name)}" class="w-full"></label>
 <label class="block">Splash text<input data-set="splash.text" value="${esc(s.splash.text)}" class="w-full"></label>
 <label class="block">Sidebar logo text<textarea data-set="logoText" rows="2" class="w-full">${esc(lt)}</textarea></label>
 <label class="block">Logo text size<input data-set="logoTs" type="range" min="11" max="28" step="1" value="${s.logoTs||16}" class="w-full"></label>
 <label class="block">Logo image width (% of sidebar)<input data-set="logoW" type="range" min="10" max="100" step="1" value="${s.logoW??40}" class="w-full"></label>
-<div class="flex flex-wrap gap-2"><button class="btn g" data-act="upLogo">Header logo</button><button class="btn g" data-act="upSplash">Splash logo</button></div></section>
-<section class="space-y-3"><h2 class="sh">Sidebar menu</h2><p class="text-xs text-slate-500">Drag ⠿ to reorder. Type to rename.</p><div class="space-y-2">${mrows('menu',s.menu)}</div><h3 class="text-sm font-semibold text-sky-700 pt-2">Story sub-menu</h3><div class="space-y-2">${mrows('sub',s.sub)}</div><h3 class="text-sm font-semibold text-sky-700 pt-2">Sidebar font</h3><label class="block">Font<select data-set="menuFont" class="w-full"><option value="">Default</option>${FONTS.map(x=>`<option value="${x}" ${x===s.menuFont?'selected':''} style="font-family:'${x}'">${x}</option>`).join('')}</select></label><label class="block">Main menu size<input data-set="menuTs" type="range" min="12" max="28" step="1" value="${s.menuTs||16}" class="w-full"></label><label class="block">Sub-menu size<input data-set="menuTs2" type="range" min="11" max="26" step="1" value="${s.menuTs2||14}" class="w-full"></label></section>
-<section class="space-y-3"><h2 class="sh">Footer</h2>
+<div class="flex flex-wrap gap-2"><button class="btn g" data-act="upLogo">Header logo</button><button class="btn g" data-act="upSplash">Splash logo</button></div></section>`)}
+${pane('look',`<section class="space-y-3"><h2 class="sh">Background</h2><button class="btn g" data-act="bg" data-t="site">🎨 Site background</button></section><div id="tcSlot"></div><section class="space-y-3"><h2 class="sh">Footer</h2>
 <label class="flex items-center gap-2"><input type="checkbox" data-set="footer.on" ${f.on?'checked':''}> Show footer</label>
 ${rg('h','Gradient height',40,280,2,f.h)}${rg('a','Color strength',0,1,.05,f.a)}${rg('s','Solid base (%)',0,70,1,f.s)}
 <label class="flex items-center gap-2">Gradient color<input data-set="footer.c" type="color" value="${f.c}"></label>
 <label class="block">Footer text<input data-set="footer.text" value="${esc(f.text)}" class="w-full"></label>
-<label class="flex items-center gap-2">Text color<input data-set="footer.tc" type="color" value="${f.tc}"></label>${rg('ts','Text size',10,24,1,f.ts)}</section>
-<section class="space-y-3"><h2 class="sh">Background</h2><button class="btn g" data-act="bg" data-t="site">🎨 Site background</button></section>
-<section class="space-y-3"><h2 class="sh">Projects</h2><p class="text-xs text-slate-500">The Story menu shows the first project.</p>${s.projects.map(p=>`<div class="flex gap-2 items-center"><input data-pt="${p.id}" value="${esc(p.title)}" class="flex-1"><button class="btn g" data-act="cover" data-pid="${p.id}">Cover</button><button class="btn g" data-act="delProject" data-pid="${p.id}">Delete</button></div>`).join('')}
-<div class="flex gap-2 pt-2"><button class="btn g" data-act="addProject">+ Project</button></div></section>
-<div class="sticky bottom-4"><button class="btn" data-act="save" style="padding:10px 28px">Save all</button></div></div>`}
+<label class="flex items-center gap-2">Text color<input data-set="footer.tc" type="color" value="${f.tc}"></label>${rg('ts','Text size',10,24,1,f.ts)}</section>`)}
+${pane('proj',`<section class="space-y-3"><h2 class="sh">Projects</h2><p class="nvh">A new project gets a hidden entry in the sidebar menu. Show it from the Menu tab when it is ready.</p>${s.projects.map(p=>`<div class="flex gap-2 items-center"><input data-pt="${p.id}" value="${esc(p.title)}" class="flex-1"><button class="btn g" data-act="cover" data-pid="${p.id}">Cover</button><button class="btn g" data-act="delProject" data-pid="${p.id}">Delete</button></div>`).join('')}
+<div class="flex gap-2 pt-2"><button class="btn g" data-act="addProject">+ Project</button></div></section>`)}
+<div id="sbar" class="sticky bottom-4 flex items-center gap-3"><button class="btn" data-act="save" style="padding:10px 28px">Save all</button><span id="dirtyMsg" class="text-xs" style="color:#ffd76a">${S.dirty?'● Unsaved changes':''}</span></div></div>`}
 function render(anim=true){
   const r=route();S.els=null;S.item=null;S.items=null;
   if(r.page==='setup'&&!admin()){location.hash='#/home';return}
@@ -425,6 +569,8 @@ async function act(a,d){
   if(a==='mpv')return window.openMobilePreview?.();
   if(a==='crop'){const x=selEl();return x&&openCrop(x)}
   if(a==='fxp')return openFx();
+  if(a==='stab')return setTab(d.t);
+  if(a==='nav')return navOp(d);
   if(a==='rail'){const o=document.body.classList.toggle('railOff');$('#railSw')?.setAttribute('aria-checked',!o);try{localStorage.setItem('fgo-rail',o?'0':'1')}catch{}return}
   const P=S.site.projects,pr=P.find(p=>p.id===d.pid),e=selEl(),L=selEls();
   if(a==='undo')return hGo(-1);if(a==='redo')return hGo(1);
@@ -497,7 +643,7 @@ async function act(a,d){
   if(a==='delPhoto'){pr.gallery.splice(+d.i,1);render(false);return save()}
   if(a==='upLogo'||a==='upSplash'){const[f]=await pick();if(!f)return;const u=await upload(f,800);if(u){a==='upLogo'?S.site.logo=u:S.site.splash.logo=u;render(false);save()}return}
   if(a==='cover'){const[f]=await pick();if(!f)return;const u=await upload(f,1200);if(u){pr.cover=u;save()}return}
-  if(a==='addProject'){P.push({id:uid(),title:'New project',cover:'',gallery:[],intro:{elements:introTpl('New project')},characters:[],crew:[]});normMenu(S.site);render(false);return save()}
+  if(a==='addProject'){const np={id:uid(),title:'New project',cover:'',gallery:[],intro:{elements:introTpl('New project')},characters:[],crew:[]};P.push(np);insTop({id:uid(),type:'folder',t:np.title,hide:true,c:['characters','crew'].map(k=>({id:uid(),type:'section',pid:np.id,sec:k,t:SECL[k]}))});normMenu(S.site);render(false);return save()}
   if(a==='delProject'){if(confirm('Delete this project and its content?')){P.splice(P.indexOf(pr),1);normMenu(S.site);render(false);save()}}
 }
 document.addEventListener('click',ev=>{
@@ -507,8 +653,11 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('input',ev=>{const t=ev.target;
   if(t.dataset.set){const k=t.dataset.set.split('.'),v=t.type==='checkbox'?t.checked:t.type==='range'?+t.value:t.value;k.length>1?S.site[k[0]][k[1]]=v:S.site[k[0]]=v;applyFoot();syncSide()}
-  if(t.dataset.mn){const[l,i]=t.dataset.mn.split('.');S.site[l][+i].t=t.value;$('#aside').innerHTML=side(route());renderMini()}
-  if(t.dataset.pt){const p=S.site.projects.find(p=>p.id===t.dataset.pt),m=S.site.menu.find(x=>x.k==='p:'+p.id);if(m&&m.t===p.title)m.t=t.value;p.title=t.value;$('#aside').innerHTML=side(route())}});
+  if(t.dataset.nt){const f=navFind(t.dataset.nt);if(f){f.n.t=t.value;$('#aside').innerHTML=side(route());renderMini()}}
+  if(t.dataset.nu){const f=navFind(t.dataset.nu);if(f){f.n.url=t.value;$('#aside').innerHTML=side(route());const k=t.closest('.nvg')?.querySelector('.nvkt');if(k)k.textContent=navTarget(f.n)}}
+  if(t.dataset.nf)navField(t);
+  if(t.dataset.pt){const p=S.site.projects.find(p=>p.id===t.dataset.pt);if(p){p.title=t.value;$('#aside').innerHTML=side(route())}}
+  if(route().page==='setup'&&(t.dataset.set||t.dataset.nt||t.dataset.nu||t.dataset.pt))markDirty()});
 const rk=()=>{const r=route();return r.page==='p'&&r.sec!=='gallery'?r.pid+'/'+(r.sec||'intro'):r.page};let prev=rk();
 document.body.classList.toggle('sbOff',isMob()||localStorage.getItem('fgo-sb')==='1');
 matchMedia('(max-width:767px)').addEventListener('change',()=>{document.body.classList.toggle('sbOff',isMob()||localStorage.getItem('fgo-sb')==='1');if(S.site)render(false)});
@@ -533,9 +682,9 @@ document.addEventListener('pointerdown',ev=>{
   if(ev.button>0)return;
   const el=ev.target.closest('.dia.adm');
   if(el)return dragSort(ev,el,[...document.querySelectorAll('.dia.adm')],(i,j)=>{if(i!==j){reorder(S.items,i,j);render(false);save()}else render(false)});
-  const h=ev.target.closest('.hdl');
-  if(h){const row=h.closest('.mrw'),l=row.dataset.l;ev.preventDefault();
-    dragSort(ev,row,[...document.querySelectorAll(`.mrw[data-l="${l}"]`)],(i,j)=>{if(i!==j){reorder(S.site[l],i,j);render(false);save()}else render(false)})}
+  const nh=ev.target.closest('.nhd');
+  if(nh){const el=nh.closest('.nvg');if(!el)return;ev.preventDefault();
+    sortDrag(ev,el,(i,j)=>{const f=navFind(el.dataset.nid);if(f){reorder(f.list,i,j);navRedraw()}})}
 });
 document.addEventListener('click',ev=>{if(noClick&&ev.target.closest('.dia')){ev.preventDefault();ev.stopPropagation()}},true);
 ['select','keyup','mouseup','touchend','focusout','input'].forEach(n=>['#panel','#ftb'].forEach(q=>$(q).addEventListener(n,ev=>{const t=ev.target;if(t.dataset&&t.dataset.k==='text')S.tsel=[t.selectionStart,t.selectionEnd]},true)));
@@ -589,7 +738,7 @@ addEventListener('hashchange',closeModal);
     const m=$('#modal');if(m&&m.innerHTML.trim())return null;
     const p=S.site.projects.find(x=>x.id===r.pid);if(!p)return null;const sec=secOf(p,r);
     if(sec==='characters'||sec==='crew'){const L=p[sec]||[],i=Math.max(0,L.findIndex(x=>x.id===r.iid));if(L[i+1])return`#/p/${p.id}/${sec}/${L[i+1].id}`}
-    const L=subSecs(p),i=L.findIndex(s=>s.k===sec);return i>=0&&L[i+1]?`#/p/${p.id}/${L[i+1].k}`:null};
+    const L=subSecs(p).filter(s=>!s.h||s.k===sec),i=L.findIndex(s=>s.k===sec);return i>=0&&L[i+1]?`#/p/${p.id}/${L[i+1].k}`:null};
   const go=()=>{if(busy||!atEnd())return;const h=nextHash();if(!h||h===location.hash)return;busy=1;S.viaScroll=1;location.hash=h;setTimeout(()=>busy=0,450)};
   const skip=ev=>ev&&ev.target&&ev.target.closest&&ev.target.closest('#panel,#ftb,#setting,.sheet,#modal,input,textarea,select');
   /* only a fresh gesture counts, so momentum from reaching the bottom never skips ahead */

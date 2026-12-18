@@ -294,6 +294,29 @@ input[type=checkbox],input[type=range]{accent-color:#1f6fe0}
 /* ===== KONTEN TANPA CARD: panjang halaman mengikuti isi ===== */
 .mcard,html[data-theme=glass] .mcard{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-radius:0!important;min-height:0!important;justify-content:flex-start!important;margin:0!important}
 @media(max-width:767px){.mcard,html[data-theme=glass] .mcard{padding:12px 18px 96px!important}}
+/* Page Setup: tabs + menu editor */
+#stabs{display:flex;gap:8px;flex-wrap:wrap}
+.stab{padding:8px 18px;border-radius:999px;border:1px solid #27507f;color:var(--b1);background:#0a1626;font-size:14px;font-weight:500;white-space:nowrap;transition:.25s}
+.stab:hover{background:#12263f;color:#fff}.stab.on{background:var(--g);color:#fff;border-color:transparent}
+.nvh{display:block;font-size:12px;color:#9fbddd}
+.nvg{transition:transform .22s cubic-bezier(.2,.8,.2,1)}.nvg+.nvg{margin-top:8px}
+.nvg.dragging{transition:none;position:relative;z-index:10}.nvg.dragging>.nvr{box-shadow:0 14px 30px -12px rgba(31,111,224,.55);border-color:var(--b2)}
+.nvr{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid #1f4470;border-radius:14px;background:rgba(7,17,34,.85)}
+.nvr.open{border-color:var(--b2)}.nvr.off .nvt{opacity:.5;text-decoration:line-through}
+.nhd{cursor:grab;padding:4px 6px;color:#6fb7ff;font-size:18px;line-height:1;user-select:none;-webkit-user-select:none;touch-action:none}
+.nvt{flex:1 1 90px;min-width:0}
+.nvk{flex:0 1 38%;min-width:0;display:flex;align-items:center;gap:4px;font-size:12px;color:#9fbddd;padding:6px 8px;border-radius:8px;background:#0a1626;border:1px dashed #27507f;text-align:left;transition:.2s}
+.nvk:hover{border-color:var(--b2);color:#fff}.nvkt{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nvb{display:flex;gap:2px;flex:none}
+.nib{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:14px;color:var(--b1);transition:.2s}
+.nib:hover:not(:disabled){background:#12263f;color:#fff}.nib:disabled{opacity:.25;cursor:default}
+.nvc{margin:8px 0 0 22px;padding-left:12px;border-left:2px solid #27507f}.nvc:empty{display:none}
+.nvs{display:inline-block;margin:8px 0 0 22px;font-size:13px;color:#8fd0ff;padding:4px 12px;border-radius:999px;border:1px dashed #27507f;transition:.2s}.nvs:hover{background:#12263f;color:#fff}
+.nvd{margin:6px 0 0 12px;padding:12px;border:1px solid #1f4470;border-radius:14px;background:#0a1626;display:grid;gap:10px;font-size:14px}
+.nvdet{border:1px solid #1f4470;border-radius:14px;padding:10px 14px;background:rgba(7,17,34,.6)}.nvdet summary{cursor:pointer;font-weight:500;color:var(--b1)}
+@media(max-width:560px){.nvr{flex-wrap:wrap}.nvk{order:5;flex:1 1 100%}.nvt{flex:1 1 55%}}
+html[data-theme=glass] :is(.nvr,.nvd,.nvdet,.stab,.nvk){background:rgba(9,22,44,.5)!important;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+html[data-theme=glass] .stab.on{background:var(--g)!important}
 </style></head><body>
 <div id="splash"></div><div id="bgp"></div><aside id="aside"></aside><div id="sbk" data-act="sb"></div><button id="mini" data-act="sb" title="Show menu"></button>
 <div id="app"></div><div id="panel" class="hidden"></div><div id="ftb" style="display:none"></div><div id="modal"></div><div id="toast"></div>

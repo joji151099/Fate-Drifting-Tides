@@ -103,8 +103,8 @@ const applyTc=()=>{const t=S.site?.tc||{};for(const k in K){root.toggleAttribute
 document.addEventListener('input',ev=>{if(ev.target.dataset.set?.startsWith('tc.'))applyTc()});
 const after=window.afterRender;
 window.afterRender=()=>{after();S.site.tc??={};applyTc();
-  const save=$('main [data-act=save]')?.parentElement;if(route().page!=='setup'||!save)return;
-  save.insertAdjacentHTML('beforebegin',`<section class="space-y-3"><h2 class="sh">Text colors</h2>${Object.entries(K).map(([k,l])=>`<label class="fxrow">${l}<input type="color" data-set="tc.${k}" value="${S.site.tc[k]||DC[k]}"></label>`).join('')}<label class="fxrow">All page text<input type="color" id="allc" value="#8fd0ff"></label><div class="flex gap-2"><button type="button" class="btn g" id="allb">Apply to all pages</button><button type="button" class="btn g" id="tcr">Reset</button></div></section>`);
+  const slot=$('#tcSlot');if(route().page!=='setup'||!slot)return;
+  slot.insertAdjacentHTML('beforeend',`<section class="space-y-3"><h2 class="sh">Text colors</h2>${Object.entries(K).map(([k,l])=>`<label class="fxrow">${l}<input type="color" data-set="tc.${k}" value="${S.site.tc[k]||DC[k]}"></label>`).join('')}<label class="fxrow">All page text<input type="color" id="allc" value="#8fd0ff"></label><div class="flex gap-2"><button type="button" class="btn g" id="allb">Apply to all pages</button><button type="button" class="btn g" id="tcr">Reset</button></div></section>`);
   $('#tcr').onclick=()=>{S.site.tc={};render(false);toast('Reset. Tap Save all')};
   $('#allb').onclick=()=>{if(!confirm('Recolor all page text?'))return;const c=$('#allc').value,s=S.site;
     [s.home,...s.projects.flatMap(p=>[p.intro,...p.characters,...p.crew])].forEach(o=>o?.elements.forEach(e=>{if(e.type==='text'){e.color=c;e.grad=false}}));toast('Applied. Tap Save all')}};
